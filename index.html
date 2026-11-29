@@ -3863,5 +3863,55 @@ const unlockBtn = b => { if (!b) return; b.classList.remove("busy"); if (b.datas
 })();
 })();
 </script>
+<style>
+#utInst{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:9999;background:#fff;color:#2b2620;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:14px;display:flex;gap:12px;align-items:flex-start;font:15px/1.45 system-ui,sans-serif;max-width:520px;margin:0 auto}
+#utInst img{width:48px;height:48px;border-radius:11px;flex:none}
+#utInst b{font-size:16px}#utInst .r{display:flex;gap:8px;margin-top:10px}
+#utInst button{flex:1;border:0;border-radius:10px;padding:10px;font:600 15px system-ui,sans-serif;cursor:pointer}
+#utInst .y{background:#5b3a29;color:#fff}#utInst .n{background:#efe7dc;color:#2b2620}
+#utInst .ios{margin-top:8px;font-size:14px}#utInst .ios span{display:inline-block;border:1px solid #ccc;border-radius:6px;padding:0 6px;margin:0 2px}
+</style>
+<script>
+(function(){   // «📲 Апп татах» таб — Асуулт-ын ард (B хувилбар)
+  var sa = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (sa || /[?&](embed|admin)/.test(location.search)) return;
+  function add(){
+    var t = document.getElementById("cTabs"); if (!t || document.getElementById("utInstTab")) return;
+    var b = document.createElement("button"); b.id = "utInstTab"; b.type = "button"; b.setAttribute("data-nolock", "");
+    b.innerHTML = "📲 Апп татах"; b.style.cssText = "background:transparent;color:#5b3a29;font-weight:700;border-left:1px dashed #b9a98f";
+    b.onclick = function(e){ e.stopPropagation(); var d = window.__utInstGet && window.__utInstGet(); var old = document.getElementById("utInst"); if (old) old.remove();
+      if (d){ d.prompt(); d.userChoice.then(function(){}); return; }
+      if (window.__utInstShow) window.__utInstShow(window.__utInstIOS || "manual"); };
+    t.appendChild(b);
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", add); else add();
+  window.addEventListener("appinstalled", function(){ var b = document.getElementById("utInstTab"); if (b) b.remove(); });
+})();
+(function(){
+  var KEY = "ut_inst_no", standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (standalone || /[?&](embed|admin)/.test(location.search)) return;
+  var snoozed = false; try { var no = Number(localStorage.getItem(KEY) || 0); snoozed = !!(no && Date.now() - no < 14 * 864e5); } catch(e){}
+  var ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  var isSafari = isIOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|FBAN|FBAV|Instagram|Line\//.test(ua);
+  var deferred = null;
+  function show(mode){
+    if (document.getElementById("utInst")) return;
+    var d = document.createElement("div"); d.id = "utInst";
+    var body = mode === "ios" ? '<div class="ios">1. Доод мөрийн <span>⬆️</span> (Share) товчийг дарна<br>2. <b>«Add to Home Screen»</b> → <b>Add</b></div><div class="r"><button class="n">Хаах</button></div>'
+      : mode === "iosOther" ? '<div class="ios">iPhone дээр суулгахын тулд энэ хуудсыг <b>Safari</b>-аар нээнэ үү (⋯ → «Open in Safari»).</div><div class="r"><button class="n">Хаах</button></div>'
+      : mode === "manual" ? '<div class="ios">Хөтчийн цэснээс (⋮ эсвэл ⋯) <b>«Апп суулгах» / «Install app»</b> эсвэл <b>«Нүүр дэлгэцэд нэмэх»</b>-ийг сонгоно уу.</div><div class="r"><button class="n">Хаах</button></div>'
+      : '<div class="r"><button class="y">Тийм</button><button class="n">Үгүй</button></div>';
+    d.innerHTML = '<img src="icon-192.png" alt=""><div style="flex:1"><b>UT орчуулга аппыг суулгах уу?</b><div>Утасны нүүр дэлгэцээс шууд нээгдэнэ, захиалгаа хялбар хянана.</div>' + body + '</div>';
+    document.body.appendChild(d);
+    var y = d.querySelector(".y"), n = d.querySelector(".n");
+    n.onclick = function(){ try { localStorage.setItem(KEY, String(Date.now())); } catch(e){} d.remove(); };
+    if (y) y.onclick = function(){ d.remove(); if (deferred){ deferred.prompt(); deferred.userChoice.then(function(c){ if (c && c.outcome !== "accepted") try { localStorage.setItem(KEY, String(Date.now())); } catch(e){} deferred = null; }); } };
+  }
+  window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); deferred = e; if (!snoozed) setTimeout(function(){ show("android"); }, 2500); });
+  window.addEventListener("appinstalled", function(){ var d = document.getElementById("utInst"); if (d) d.remove(); });
+  if (isIOS && !snoozed) setTimeout(function(){ show(isSafari ? "ios" : "iosOther"); }, 3000);
+  window.__utInstShow = show; window.__utInstGet = function(){ return deferred; }; window.__utInstIOS = isIOS ? (isSafari ? "ios" : "iosOther") : "";
+})();
+</script>
 </body>
 </html>
