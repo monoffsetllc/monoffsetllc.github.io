@@ -423,6 +423,25 @@ nav button.on{background:#5a5446;color:#fff}
 .embed .top:has(nav[hidden]){display:none}
 .embed .top-in{padding-top:0}
 
+/* 2026-11-29: утас бүрт текст жигд — Chrome-ийн өөрөө томруулдаг (font boosting) үйлдлийг унтрааж, хажуу тийш гүйлгэгдэхгүй болгох */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overflow-x:clip}
+main,.card,.note,.modal .box{overflow-wrap:anywhere;min-width:0}
+.grid2>*{min-width:0}
+.seg button,.btn{overflow-wrap:normal;word-break:normal;hyphens:manual}
+.seg button{min-width:0;white-space:normal;line-height:1.25}
+@media (max-width:420px){
+  table.q td.n{white-space:normal}
+  table.q{table-layout:auto;width:100%}
+}
+@media (max-width:360px){
+  .grid2{grid-template-columns:1fr}
+  main{padding:12px 10px}
+  .card{padding:13px}
+}
+/* iPhone: 16px-ээс жижиг талбарт дарахад Safari дэлгэцийг томруулж, буцааж жижигрүүлдэггүй */
+@supports (-webkit-touch-callout:none){ input,select,textarea{font-size:16px!important} }
+
 @media print{
   @page{size:A4;margin:0}
   body{background:#fff}
@@ -2192,10 +2211,10 @@ function custAnalysis(o){
       c.appendChild(row);
     });
     c.addEventListener("change", saveNames);
-    const hb = el("button", "btn wide", "ТУСЛАМЖ АВАХ"); hb.style.marginTop = "10px";
-    const hn = h(`<p class="hint" style="margin:4px 0 0">Латин бичлэгээ мэдэхгүй бол дарна уу. Манай орчуулагч таны нэрийн латин бичлэгийг хийж өгнө.</p>`);
+    const hb = el("button", "btn wide", "ТУСЛАМЖ АВАХ"); hb.style.marginTop = "6px";
+    const hn = h(`<p class="hint" style="margin:10px 0 0">Латин бичлэгээ мэдэхгүй бол дарна уу. Манай орчуулагч таны нэрийн латин бичлэгийг хийж өгнө.</p>`);
     hb.onclick = async () => { nmHelp = true; hb.disabled = true; try { await orderUpd(UID, { namesHelp:{ status:"new", at:Date.now(), names:names.map(x => x.mn) } }); } catch(e){} renderNames(); };
-    c.appendChild(hb); c.appendChild(hn);
+    c.appendChild(hn); c.appendChild(hb);
     nameBox.appendChild(c);
   };
   const readNames = () => nmHelp ? [] : (a.names || []).filter(x => x && x.mn).map((nm, i) => {
@@ -2463,6 +2482,7 @@ function custRevisionWait(o){
   return box;
 }
 const etaMin = n => Math.max(2, Math.ceil((n || 1) * 2.5));
+const AUTO_START = new Set();
 function custBegin(o){
   const box = h(`<div class="card"><h2><b>4</b>Орчуулгаа эхлүүлэх</h2>
     <div class="note ok"><p>Таны ${money(paidSum(o))} төлбөр орсныг баталгаажууллаа.</p></div>
@@ -2470,6 +2490,7 @@ function custBegin(o){
     <label>Имэйл хаяг *</label><input id="stEm" inputmode="email" autocomplete="email" placeholder="name@example.com" value="${esc(o.email || LS.get("kEmail") || "")}">
     <button class="btn primary wide" id="stGo" style="margin-top:12px">Орчуулгаа эхлүүлэх</button>
     <p>📞 <a href="tel:${PHONE}" style="color:var(--seal);font-weight:700">${PHONE}</a></p></div>`);
+  if (/^\S+@\S+\.\S+$/.test(o.email || LS.get("kEmail") || "") && !AUTO_START.has(o.uid)){ AUTO_START.add(o.uid); setTimeout(() => { const g = box.querySelector("#stGo"); if (g && document.body.contains(g)) g.click(); }, 300); }   // 2026-11-29: төлбөр баталгаажмагц шууд эхэлнэ
   box.querySelector("#stGo").onclick = async () => {
     const emIn = box.querySelector("#stEm"), em = emIn.value.trim();
     if (!/^\S+@\S+\.\S+$/.test(em)){   // 2026-11-22: имэйлгүй бол тод сануулга
@@ -2515,7 +2536,7 @@ function custWaiting(o){
   const box = h(`<div class="card"><h2><b>4</b>Орчуулга хийгдэж байна</h2>
     <div class="note ok"><p>Таны ${money(paidSum(o))} төлбөр орсныг баталгаажууллаа.</p></div>
     ${drafting.has(o.uid) ? `<div class="note info"><p><b>Орчуулж байна. Та түр хүлээнэ үү... (~${left} минут)</b></p>${stageLine}<p>${o.email ? `Цонхоо хааж болно. Орчуулгын ноорог бэлэн болмогц ${esc(o.email)} хаяг руу илгээнэ.` : "Цонхоо хаах бол доор имэйлээ үлдээгээрэй."}</p></div>`
-      : stale ? `<div class="note warn"><p><b>Орчуулга удааширч байна.</b> «Дахин оролдох» товчийг дарна уу. Яаралтай бол 📞 <a href="tel:${PHONE}" style="color:inherit;font-weight:700">${PHONE}</a></p></div><button class="btn primary wide" id="wRetry" style="margin-bottom:10px">Дахин оролдох</button>`
+      : stale ? `<div class="note warn"><p><b>Орчуулга удааширч байна.</b> «Орчуулга эхлүүлэх» товчийг дарна уу. Яаралтай бол 📞 <a href="tel:${PHONE}" style="color:inherit;font-weight:700">${PHONE}</a></p></div><button class="btn primary wide" id="wRetry" style="margin-bottom:10px">Орчуулга эхлүүлэх</button>`
       : `<div class="note info"><p><b>Орчуулж байна. Та түр хүлээнэ үү... (~${left} минут)</b></p>${stageLine}${done ? `<p>${done}/${total} хуудас бэлэн боллоо.</p>` : ""}</div>`}
     <div id="wMail"></div>
     <p>📞 <a href="tel:${PHONE}" style="color:var(--seal);font-weight:700">${PHONE}</a></p></div>`);
@@ -2808,7 +2829,7 @@ function renderRef(){
         const referrer = { code:cd, name, phone, bank, kh, at:Date.now() };
         if (ORDER) await orderUpd(UID, { referrer }); else await orderSet(UID, { uid:UID, status:"new", createdAt:Date.now(), updatedAt:Date.now(), referrer });
       } catch(e){ unlockBtn(body.querySelector("#rfGo")); return toast("Бүртгэж чадсангүй. Дахин оролдоно уу."); }
-      LS.set("kRefKey", k); LS.set("kRefCode", cd); toast("Бүртгэгдлээ.");
+      LS.set("kRefKey", k); LS.set("kRefCode", cd); LS.set("kRefBank", bank); toast("Бүртгэгдлээ.");
       renderRef();
     };
     return;
@@ -2820,11 +2841,14 @@ function renderRef(){
     <div id="rfBal" style="margin-top:12px"><p class="hint">Урамшууллын мэдээллийг ачаалж байна…</p></div>
     <details class="help" style="margin-top:10px"><summary>Өөр төхөөрөмж дээрээс урамшууллаа харах</summary><p class="hint">Энэ бол таны <b>хувийн</b> холбоос. Үүгээр л таны урамшууллыг харах боломжтой тул бусдад бүү өгөөрэй. Хадгалж аваарай:</p><div class="row" style="gap:6px"><input readonly value="${esc(priv)}" style="flex:1"><button class="btn" id="rfCopy2" data-nolock>Хуулах</button></div></details></div>`));
   const cp = async v => { try { await navigator.clipboard.writeText(v); toast("Хууллаа."); } catch(e){ toast(v); } };
-  body.querySelector("#rfCopy").onclick = () => cp(link); body.querySelector("#rfCopy2").onclick = () => cp(priv);
-  const sh = body.querySelector("#rfShare"); if (sh) sh.onclick = () => navigator.share({ title:"Мон-Оффсет баталгаат орчуулга", text:"Баталгаат орчуулгаа онлайнаар захиалаарай:", url:link }).catch(() => {});
+  const shareTxt = "Баталгаат орчуулгаа онлайнаар захиалаарай 😊:\n" + link;   // 2026-11-29
+  body.querySelector("#rfCopy").onclick = () => cp(shareTxt); body.querySelector("#rfCopy2").onclick = () => cp(priv);
+  const sh = body.querySelector("#rfShare"); if (sh) sh.onclick = () => navigator.share({ title:"UT орчуулга", text:"Баталгаат орчуулгаа онлайнаар захиалаарай 😊:", url:link }).catch(() => {});
   (async () => {
     const kh = (await sha("mo-ref:" + key)).slice(0, 40), d = await loadDoc("config/refbal_" + kh), bal = body.querySelector("#rfBal");
-    if (!d){ bal.innerHTML = `<div class="note info"><p>Одоогоор урамшуулал бодогдоогүй байна. Таны холбоосоор орсон хүн захиалгаа төлмөгц энд харагдана.</p></div>`; return; }
+    const myBank = LS.get("kRefBank") || ((ORDER && ORDER.referrer && ORDER.referrer.bank) || "");   // 2026-11-29: бүртгэлтэй данс
+    const bankLine = myBank ? `<p class="hint" style="margin:6px 0 0">Урамшуулал шилжүүлэх данс: <b>${esc(myBank)}</b></p>` : `<p class="hint" style="margin:6px 0 0">Урамшуулал шилжүүлэх данс бүртгэгдээгүй байна. 📞 ${PHONE} руу мэдэгдэнэ үү.</p>`;
+    if (!d){ bal.innerHTML = `<div class="note info"><p>Одоогоор урамшуулал бодогдоогүй байна. Таны холбоосоор орсон хүн захиалгаа төлмөгц энд харагдана.</p>${bankLine}</div>`; return; }
     bal.innerHTML = `<div class="note ok"><p>Элсүүлсэн хүн: <b>${d.people || 0}</b>, төлөгдсөн захиалга: <b>${d.orders || 0}</b></p><p>Нийт урамшуулал: <b>${money(d.earned || 0)}</b>, олгосон: ${money(d.paid || 0)}</p><p><b>Олгох үлдэгдэл: ${money(d.due || 0)}</b>${(d.due || 0) >= refMin() ? " — удахгүй таны данс руу шилжүүлнэ." : ` (${money(refMin())} хүрмэгц шилжүүлнэ)`}</p></div>`;
   })();
 }
@@ -3051,7 +3075,7 @@ function orderCard(o){
   if (o.status === "claimed" || o.status === "underpaid"){
     const claims = (o.claims||[]).map(x => money(x.amount)).join(" + ");
     body.appendChild(h(`<div class="note warn" style="font-size:14px"><p>Харилцагч төлсөн гэж мэдэгдсэн: ${claims || "-"}. Өмнө баталсан: ${money(paidSum(o))}.</p></div>`));
-    if (o.status === "claimed"){
+    if (o.status === "claimed" || o.status === "underpaid"){
       const inp = el("input"); inp.placeholder = "Орсон нийт дүн"; inp.inputMode = "numeric"; acts.appendChild(inp);
       btn("Батлав", "okb", async () => {
         if (C.autoOn === false){ await orderUpd(o.uid, { status:"paid", received: total, confirmedAt:Date.now() }); toast("Төлбөр баталгаажлаа. Автомат орчуулга зогссон тул «Орчуулгыг нээх»-ээр гараар орчуулна уу."); return; }
@@ -3067,7 +3091,10 @@ function orderCard(o){
       });
     }
   }
-  if (o.status === "paid" && o.awaitStart) body.appendChild(h(`<div class="note info" style="font-size:14px"><p>Төлбөр баталгаажсан. Харилцагч «Орчуулгаа эхлүүлэх» товч дарахыг хүлээж байна.</p></div>`));
+  if (o.status === "quoted" && o.quote && o.quote.total){   // 2026-11-29: харилцагч «Төлсөн» дараагүй ч төлбөр орсон бол админ батална
+    btn("Төлбөр орсон — батлах", "okb", async () => { await orderUpd(o.uid, { status:"paid", awaitStart: C.autoOn !== false, received: o.quote.total, confirmedAt:Date.now() }); toast("Төлбөр баталгаажлаа."); });
+  }
+  if (o.status === "paid" && o.awaitStart) body.appendChild(h(`<div class="note info" style="font-size:14px"><p>Төлбөр баталгаажсан. Орчуулга удахгүй автоматаар эхэлнэ (харилцагчийн апп эсвэл энэ админ хэсгээс).</p></div>`));
   if (o.status === "paid" || o.status === "translating"){
     const pr = o.progress || {};
     const live = pr.at && Date.now() - pr.at < STALE_MS;
@@ -3710,7 +3737,7 @@ $("#sSave").onclick = async () => {
   C.prefix = $("#sPrefix").value.trim() || "MO26"; C.last = num($("#sLast").value); C.pad = num($("#sPad").value) || numPad(); C.translator = $("#sTrans").value.trim();
   P.cert = num($("#pCert").value); P.min = num($("#pMin").value); P.refPct1 = num($("#pRef1").value); P.refPct2 = num($("#pRef2").value); P.refSwitch = $("#pRefD").value || "2027-01-01"; P.refMin = num($("#pRefMin").value) || 10000; P.courier = num($("#pCourier").value); P.freeOver = num($("#pFree").value); P.reopen = num($("#pReopen").value);
   P.tplPage = num($("#pTplP").value) || 15000; P.pageMn = num($("#pMnP").value) || 25000; P.pageFF = num($("#pFFP").value) || 40000; P.stdChars = num($("#pStdC").value) || 1800; P.stdWords = num($("#pStd").value) || 600; C.autoOn = $("#sAuto").checked; C.layoutFrame = false; delete C.layoutMode; P.expressFee = num($("#pExpFee").value); P.reviewFee = num($("#pRevFee").value); P.expressHours = num($("#pExpH").value) || 1; P.keepSrcDays = num($("#pKeep").value) || 30; P.fixPerError = num($("#pFix").value) || 2500; P.risk = 0;
-  Object.assign(BANK, { bank:$("#bBank").value.trim(), holder:$("#bHolder").value.trim(), acc:$("#bAcc").value.trim(), pickup:$("#bPickup").value.trim(), qr:$("#bQR").value.replace(/\s+/g, "") });
+  Object.assign(BANK, { bank:$("#bBank").value.trim(), holder:$("#bHolder").value.trim(), acc:$("#bAcc").value.trim(), pickup:$("#bPickup").value.trim(), qr:$("#bQR").value.replace(/[\r\n\t]+/g, "").trim() });
   if (BANK.qr && !emvParse(BANK.qr)){ toast("Банкны QR текст буруу байна (CRC таарахгүй)."); return; }
   NOTIFY = $("#sNotify").value.trim(); if (NOTIFY && !/^\S+@\S+\.\S+$/.test(NOTIFY)){ toast("Мэдэгдлийн имэйл хаяг буруу байна."); return; }
   await saveDoc("config/main", { ...C }); await saveDoc("config/public", { prices:P, bank:BANK, notify:NOTIFY });
@@ -3853,6 +3880,9 @@ const unlockBtn = b => { if (!b) return; b.classList.remove("busy"); if (b.datas
         if (orphan && C.autoOn !== false && !resumed.has(o.uid)){ resumed.add(o.uid); autoDraft(o); }
         if (o.status === "done" && o.delivery && o.delivery.method === "email" && !o.delivery.mailedAt && !o.delivery.mailError) sendDelivery(o);
         if (o.status === "done" && !o.driveId && !o.driveError) driveSaveOrder(o);
+        if (o.status === "paid" && o.awaitStart && C.autoOn !== false && /^\S+@\S+\.\S+$/.test(o.email || "") && Date.now() - (o.confirmedAt || 0) > 90000 && !drafting.has(o.uid) && !resumed.has(o.uid)){   // 2026-11-29: харилцагч апп нээгээгүй ч админ талаас орчуулгыг эхлүүлнэ
+          resumed.add(o.uid); orderUpd(o.uid, { awaitStart:false, status:"translating", startedAt:Date.now() }).then(() => autoDraft({ ...o, awaitStart:false, status:"translating" })).catch(() => {});
+        }
         if (o.bankPaid && o.ref && !o.refCredited && Number(o.received) > 0 && !refCrediting.has(o.uid)){ refCrediting.add(o.uid); refCredit(o).then(() => orderUpd(o.uid, { refCredited:Date.now() })).catch(() => {}); }   // 2026-11-27: банкаар автоматаар баталгаажсан захиалгын урамшуулал
         if (o.status === "review" && o.email && !o.readyMailed && !o.readyMailError && (o.readyAt || 0) > Date.parse("2026-11-18T14:00:00Z") && !readyMailing.has(o.uid)){ readyMailing.add(o.uid); notifyReady({ ...o, num: o.num || (o.translation || {}).num }); }
         (o.requests || []).forEach(r => { if (r.status === "new" && r.method === "email" && !r.error) sendRequestEmail(o, r); });
@@ -3870,6 +3900,11 @@ const unlockBtn = b => { if (!b) return; b.classList.remove("busy"); if (b.datas
 #utInst button{flex:1;border:0;border-radius:10px;padding:10px;font:600 15px system-ui,sans-serif;cursor:pointer}
 #utInst .y{background:#5b3a29;color:#fff}#utInst .n{background:#efe7dc;color:#2b2620}
 #utInst .ios{margin-top:8px;font-size:14px}#utInst .ios span{display:inline-block;border:1px solid #ccc;border-radius:6px;padding:0 6px;margin:0 2px}
+#utInst ol{margin:8px 0 0;padding-left:20px;font-size:14.5px}#utInst li{margin:4px 0}
+#utInst .ic{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;min-width:30px;height:26px;border:1px solid #cfd6e0;border-radius:7px;background:#f4f7fb;color:#0a84ff;font-weight:700;margin:0 2px;padding:0 4px}
+#utInst .ic svg{width:17px;height:17px}
+#utArrow{position:fixed;bottom:calc(2px + env(safe-area-inset-bottom));z-index:10000;width:44px;height:44px;margin-left:-22px;pointer-events:none;animation:utB 1s ease-in-out infinite}
+@keyframes utB{0%,100%{transform:translateY(0)}50%{transform:translateY(8px)}}
 </style>
 <script>
 (function(){   // «📲 Апп татах» таб — Асуулт-ын ард (B хувилбар)
@@ -3879,7 +3914,7 @@ const unlockBtn = b => { if (!b) return; b.classList.remove("busy"); if (b.datas
     var t = document.getElementById("cTabs"); if (!t || document.getElementById("utInstTab")) return;
     var b = document.createElement("button"); b.id = "utInstTab"; b.type = "button"; b.setAttribute("data-nolock", "");
     b.innerHTML = "📲 Апп татах"; b.style.cssText = "background:transparent;color:#5b3a29;font-weight:700;border-left:1px dashed #b9a98f";
-    b.onclick = function(e){ e.stopPropagation(); var d = window.__utInstGet && window.__utInstGet(); var old = document.getElementById("utInst"); if (old) old.remove();
+    b.onclick = function(e){ e.stopPropagation(); var d = window.__utInstGet && window.__utInstGet(); var old = document.getElementById("utInst"); if (old) old.remove(); var oa = document.getElementById("utArrow"); if (oa) oa.remove();
       if (d){ d.prompt(); d.userChoice.then(function(){}); return; }
       if (window.__utInstShow) window.__utInstShow(window.__utInstIOS || "manual"); };
     t.appendChild(b);
@@ -3893,18 +3928,26 @@ const unlockBtn = b => { if (!b) return; b.classList.remove("busy"); if (b.datas
   var snoozed = false; try { var no = Number(localStorage.getItem(KEY) || 0); snoozed = !!(no && Date.now() - no < 14 * 864e5); } catch(e){}
   var ua = navigator.userAgent, isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   var isSafari = isIOS && /Safari/.test(ua) && !/CriOS|FxiOS|EdgiOS|FBAN|FBAV|Instagram|Line\//.test(ua);
-  var deferred = null;
+  var deferred = null, IOS26 = isIOS && Number((ua.match(/Version\/(\d+)/) || [])[1] || 0) >= 26;
   function show(mode){
     if (document.getElementById("utInst")) return;
     var d = document.createElement("div"); d.id = "utInst";
-    var body = mode === "ios" ? '<div class="ios">1. Доод мөрийн <span>⬆️</span> (Share) товчийг дарна<br>2. <b>«Add to Home Screen»</b> → <b>Add</b></div><div class="r"><button class="n">Хаах</button></div>'
+    var SH = '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg></span>';
+    var AD = '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg></span>';
+    var body = mode === "ios" ? (IOS26
+        ? '<ol><li>Доод мөрийн <b>баруун</b> талын <span class="ic">•••</span> товчийг дарна</li><li>' + SH + ' <b>Share</b> (Хуваалцах) дарна</li><li>' + AD + ' <b>«Add to Home Screen»</b> сонгоно<br><small>Харагдахгүй бол «View More» дарж доош гүйлгэнэ</small></li><li>Баруун дээд буланд <b>«Add»</b> дарна</li></ol>'
+        : '<ol><li>Доод мөрийн <b>дунд</b> байрлах ' + SH + ' (Share) товчийг дарна</li><li>Доош гүйлгээд ' + AD + ' <b>«Add to Home Screen»</b> сонгоно</li><li>Баруун дээд буланд <b>«Add»</b> дарна</li></ol>')
+        + '<div class="r"><button class="n">Ойлголоо</button></div>'
       : mode === "iosOther" ? '<div class="ios">iPhone дээр суулгахын тулд энэ хуудсыг <b>Safari</b>-аар нээнэ үү (⋯ → «Open in Safari»).</div><div class="r"><button class="n">Хаах</button></div>'
       : mode === "manual" ? '<div class="ios">Хөтчийн цэснээс (⋮ эсвэл ⋯) <b>«Апп суулгах» / «Install app»</b> эсвэл <b>«Нүүр дэлгэцэд нэмэх»</b>-ийг сонгоно уу.</div><div class="r"><button class="n">Хаах</button></div>'
       : '<div class="r"><button class="y">Тийм</button><button class="n">Үгүй</button></div>';
     d.innerHTML = '<img src="icon-192.png" alt=""><div style="flex:1"><b>UT орчуулга аппыг суулгах уу?</b><div>Утасны нүүр дэлгэцээс шууд нээгдэнэ, захиалгаа хялбар хянана.</div>' + body + '</div>';
     document.body.appendChild(d);
+    if (mode === "ios"){ var a = document.createElement("div"); a.id = "utArrow"; a.style.left = IOS26 ? "86%" : "50%";
+      a.innerHTML = '<svg viewBox="0 0 24 24" fill="#0a84ff"><path d="M12 22l-8-9h5V2h6v11h5z"/></svg>'; document.body.appendChild(a);
+      d.style.bottom = "calc(56px + env(safe-area-inset-bottom))"; }
     var y = d.querySelector(".y"), n = d.querySelector(".n");
-    n.onclick = function(){ try { localStorage.setItem(KEY, String(Date.now())); } catch(e){} d.remove(); };
+    n.onclick = function(){ try { localStorage.setItem(KEY, String(Date.now())); } catch(e){} d.remove(); var a = document.getElementById("utArrow"); if (a) a.remove(); };
     if (y) y.onclick = function(){ d.remove(); if (deferred){ deferred.prompt(); deferred.userChoice.then(function(c){ if (c && c.outcome !== "accepted") try { localStorage.setItem(KEY, String(Date.now())); } catch(e){} deferred = null; }); } };
   }
   window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); deferred = e; if (!snoozed) setTimeout(function(){ show("android"); }, 2500); });
