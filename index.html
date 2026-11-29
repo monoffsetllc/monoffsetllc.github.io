@@ -32,6 +32,11 @@ window.MO_APP_URL = "https://app.monoffset.com/";
   }) : Promise.resolve(null);
 
   function call(op, args){ return locP.then(function(){ return call0(op, args); }); }
+  /* 2026-11-28: хүлээлгэнд гацахаас сэргийлэх (утас унтаад сэрэхэд fetch өлгөөтэй үлдэх) + апп руу буцаж ороход шууд шинэчлэх */
+  function callT(op, args, ms){ return Promise.race([call(op, args), new Promise(function(_, rej){ setTimeout(function(){ rej({ code:"timeout" }); }, ms || 30000); })]); }
+  var KICKS = [];
+  function kickAll(){ if (!document.hidden) KICKS.forEach(function(f){ try { f(); } catch(e){} }); }
+  document.addEventListener("visibilitychange", kickAll); window.addEventListener("focus", kickAll); window.addEventListener("pageshow", kickAll);
   function call0(op, args){
     var body = Object.assign({ op:op, uid:UIDV, token:TOKEN }, args || {});
     var p = GAS
@@ -55,16 +60,17 @@ window.MO_APP_URL = "https://app.monoffset.com/";
       update: function(patch){ return call("update", { path:path, patch:patch }); },
       delete: function(){ return call("del", { path:path }); },
       onSnapshot: function(cb, err){
-        var last = -1, stop = false;
-        (function tick(){
-          if (stop) return;
-          call("get", { path:path, since:last }).then(function(r){
+        var last = -1, stop = false, busy = false, th = null;
+        function tick(){
+          if (stop || busy) return; busy = true; clearTimeout(th);
+          callT("get", { path:path, since:last }, 30000).then(function(r){
             if (r && r.same) return;
             last = (r && r.updatedAt) || 0; cb(snap(path, r));
           }).catch(function(e){ if (err && last < 0) err(e); })
-            .then(function(){ setTimeout(tick, document.hidden ? 20000 : 5000); });
-        })();
-        return function(){ stop = true; };
+            .then(function(){ busy = false; if (!stop) th = setTimeout(tick, document.hidden ? 20000 : 5000); });
+        }
+        KICKS.push(tick); tick();
+        return function(){ stop = true; clearTimeout(th); var i = KICKS.indexOf(tick); if (i >= 0) KICKS.splice(i, 1); };
       }
     };
   }
@@ -75,18 +81,19 @@ window.MO_APP_URL = "https://app.monoffset.com/";
       doc: function(id){ return docRef(name + "/" + id); },
       get: function(){ return call("list", { coll:name, limit:lim || 1000 }).then(function(r){ return { docs:r.docs.map(function(d){ return snap(name + "/" + d.id, { exists:true, data:d.data }); }) }; }); },
       onSnapshot: function(cb, err){
-        var map = {}, since = 0, first = true, stop = false;
-        (function tick(){
-          if (stop) return;
-          call("list", { coll:name, since:since, limit:lim || 1000 }).then(function(r){
+        var map = {}, since = 0, first = true, stop = false, busy = false, th = null;
+        function tick(){
+          if (stop || busy) return; busy = true; clearTimeout(th);
+          callT("list", { coll:name, since:since, limit:lim || 1000 }, 45000).then(function(r){
             r.docs.forEach(function(d){ map[d.id] = d.data; });
             (r.gone || []).forEach(function(id){ delete map[id]; });
             since = r.now;
             if (first || r.docs.length || (r.gone || []).length){ first = false; cb({ docs:Object.keys(map).map(function(id){ return snap(name + "/" + id, { exists:true, data:map[id] }); }) }); }
           }).catch(function(e){ if (err && first) err(e); })
-            .then(function(){ setTimeout(tick, document.hidden ? 20000 : 6000); });
-        })();
-        return function(){ stop = true; };
+            .then(function(){ busy = false; if (!stop) th = setTimeout(tick, document.hidden ? 20000 : 6000); });
+        }
+        KICKS.push(tick); tick();
+        return function(){ stop = true; clearTimeout(th); var i = KICKS.indexOf(tick); if (i >= 0) KICKS.splice(i, 1); };
       }
     };
   }
@@ -1961,6 +1968,7 @@ function setSteps(st){ const k = STEP[st] || 1; document.querySelectorAll("#step
 // 2026-11-23: дэлгэц хоосон үлдэхээс сэргийлж алдааг барьж, дахин ачаалах товч харуулна
 let custErrAt = 0;
 function renderCust(){
+  try { if (PAYMODAL_UID && ORDER && ORDER.uid === PAYMODAL_UID && !["new","analyzed","quoted","claimed","underpaid"].includes(ORDER.status) && !$("#modal").hidden){ $("#modal").hidden = true; PAYMODAL_UID = null; toast("Таны төлбөр баталгаажлаа ✓"); } } catch(e){}   // 2026-11-28
   try { renderCust0(); }
   catch(e){
     console.error(e);
@@ -2386,27 +2394,38 @@ function payModal(o, amount, kind, extra, onPaid){
       <span class="k">Дүн</span><span class="v">${money(amount)}</span><button data-copy="${Math.round(amount)}">Хуулах</button>
       <span class="k">Гүйлгээний утга</span><span class="v">${esc(o.num || o.oid)} ${esc(o.phone)}</span><button data-copy="${esc((o.num || o.oid) + " " + o.phone)}">Хуулах</button>
     </div>
-    ${(() => { try { const pq = BANK.qr && emvWith(BANK.qr, amount, `${o.num || o.oid || ""} ${digits(o.phone || "")}`); if (!pq) return ""; const src = qrPngM(pq); return `<div class="payqr" style="text-align:center;margin:12px 0 4px"><p class="hint" style="margin:0 0 6px"><b>QR кодоор төлөх</b> — банкны апп-аар уншуулахад манай данс автоматаар гарна.</p><img src="${src}" alt="Төлбөрийн QR" style="width:220px;max-width:70vw;image-rendering:pixelated;border:1px solid var(--line);border-radius:10px"><div><a class="btn ghost" download="UT-tolbor-${esc(String(o.num || o.oid || "").replace(/[^\w-]/g, ""))}.png" href="${src}" data-nolock style="margin-top:6px;display:inline-block">QR-ийг зургаар хадгалах</a></div><div class="note warn" style="font-size:14px;margin:8px 0 0;text-align:left"><p style="margin:0">⚠️ QR уншуулсны дараа <b>дүн</b> болон <b>гүйлгээний утгыг</b> заавал бичнэ үү:<br>Дүн: <b>${money(amount)}</b><br>Утга: <b>${esc(String(o.num || o.oid || "") + " " + digits(o.phone || ""))}</b></p></div>${IS_MOBILE ? `<p class="hint" style="margin:4px 0 0">Утсаараа төлөх бол QR-ийг хадгалаад банкны апп-ын «QR уншуулах» → зургийн сангаас сонгоно.</p>` : ""}</div>`; } catch(e){ return ""; } })()}
+    ${(() => { try { const pq = BANK.qr && emvWith(BANK.qr, amount, `${o.num || o.oid || ""} ${digits(o.phone || "")}`); if (!pq) return ""; const src = qrPngM(pq); return `<div class="payqr" style="text-align:center;margin:12px 0 4px"><p class="hint" style="margin:0 0 6px"><b>QR кодоор төлөх</b> — банкны апп-аар уншуулахад манай данс автоматаар гарна.</p><img src="${src}" alt="Төлбөрийн QR" style="width:220px;max-width:70vw;image-rendering:pixelated;border:1px solid var(--line);border-radius:10px"><div><a class="btn ghost qrsave" download="UT-tolbor-${esc(String(o.num || o.oid || "").replace(/[^\w-]/g, ""))}.png" href="${src}" data-nolock style="margin-top:6px;display:inline-block">QR-ийг зургаар хадгалах</a></div>${IS_MOBILE ? `<p class="hint" style="margin:4px 0 0">Эсвэл QR дээр удаан дарж «Зураг хадгалах» / «Save to Photos» сонгоно.</p>` : ""}<div class="note warn" style="font-size:14px;margin:8px 0 0;text-align:left"><p style="margin:0">⚠️ QR уншуулсны дараа <b>дүн</b> болон <b>гүйлгээний утгыг</b> заавал бичнэ үү:<br>Дүн: <b>${money(amount)}</b><br>Утга: <b>${esc(String(o.num || o.oid || "") + " " + digits(o.phone || ""))}</b></p></div>${IS_MOBILE ? `<p class="hint" style="margin:4px 0 0">Утсаараа төлөх бол QR-ийг хадгалаад банкны апп-ын «QR уншуулах» → зургийн сангаас сонгоно.</p>` : ""}</div>`; } catch(e){ return ""; } })()}
     <p class="hint" style="margin:12px 0 4px">Өөрийн банкны апп эсвэл интернэт банкаа нээж, дээрх данс руу шилжүүлнэ үү.</p>
     ${extra === "agree" ? `<div class="note warn" style="font-size:14px">${AGREE}</div>` : ""}
     <div class="row" style="margin-top:14px"><button id="mPaid" class="btn okb">Төлсөн</button><button id="mClose" class="btn">Хаах</button></div>
     <p class="hint" style="text-align:center">Асуудал гарвал 📞 <a href="tel:${PHONE}" style="color:var(--seal);font-weight:700">${PHONE}</a></p>`;
   m.hidden = false;
+  { const sv = b.querySelector(".qrsave"); if (sv) sv.onclick = async e => {   // 2026-11-28: утсан дээр хуваалцах цонхоор «Зураг хадгалах» → галерей
+      try { const blob = await (await fetch(sv.href)).blob(); const f = new File([blob], sv.getAttribute("download") || "UT-QR.png", { type:"image/png" });
+        if (navigator.canShare && navigator.canShare({ files:[f] })){ e.preventDefault(); await navigator.share({ files:[f], title:"Төлбөрийн QR" }); } } catch(x){ if (x && x.name === "AbortError") e.preventDefault(); } }; }
+  PAYMODAL_UID = o.uid;
   b.querySelectorAll("[data-copy]").forEach(x => x.onclick = async () => { try { await navigator.clipboard.writeText(x.dataset.copy); toast("Хууллаа."); } catch(e){ toast(x.dataset.copy); } });
   b.querySelector("#mClose").onclick = () => m.hidden = true;
   b.querySelector("#mPaid").onclick = async () => {
     m.hidden = true;
     if (onPaid) await onPaid();
     else if (kind === "Хүргэлтийн төлбөр"){ const dd = o.delivery || {}; await orderUpd(UID, { delivery: { ...dd, feeClaimed:true, feeUnder:false, feeClaims:[...(dd.feeClaims||[]), { amount:Math.round(amount), at:Date.now() }] } }); }
-    else { const claims = [...(o.claims||[]), { amount:Math.round(amount), at:Date.now() }]; await orderUpd(UID, { status:"claimed", claims, agreed:true }); }
+    else {
+      const cur = (ORDER && ORDER.uid === o.uid) ? ORDER : o;   // 2026-11-28: банкаар аль хэдийн баталгаажсан бол «Төлсөн» статусыг буцааж дарахгүй
+      if (cur.status && !["new","analyzed","quoted","claimed","underpaid"].includes(cur.status)){ toast("Таны төлбөр аль хэдийн баталгаажсан байна."); renderCust(); return; }
+      const claims = [...(o.claims||[]), { amount:Math.round(amount), at:Date.now() }]; await orderUpd(UID, { status:"claimed", claims, agreed:true });
+    }
     toast("Төлбөрийн мэдэгдэл хүлээн авлаа.");
   };
 }
+const SEEN_UP = new Set(); let PAYMODAL_UID = null;
 function custClaimed(o){
   const last = (o.claims||[]).slice(-1)[0] || {};
   const box = h(`<div class="card"><h2><b>3</b>Төлбөр шалгагдаж байна</h2>
-    <div class="note info"><p>${money(last.amount)} төлсөн тухай мэдэгдлийг хүлээн авлаа. Данс шалгаад баталгаажуулах болно.</p></div>
+    <div class="note info"><p>${money(last.amount)} төлсөн тухай мэдэгдлийг хүлээн авлаа. Данс шалгаад баталгаажуулах болно. Төлбөр орсон бол ихэвчлэн хэдхэн минутад автоматаар баталгаажна.</p></div>
+    <button id="clBack" class="btn wide" style="margin-top:10px">← Буцах (төлбөр төлөх хэсэг)</button>
     <p class="hint" style="margin-top:12px">Удаж байвал 📞 <a href="tel:${PHONE}" style="color:var(--seal);font-weight:700">${PHONE}</a></p></div>`);
+  box.querySelector("#clBack").onclick = async () => { await orderUpd(UID, { status:"quoted" }); renderCust(); };   // 2026-11-28
   return box;
 }
 function custUnderpaid(o){
@@ -2416,6 +2435,7 @@ function custUnderpaid(o){
     <button id="uPay" class="btn primary wide">Үлдэгдлийг төлөх</button>
     <p class="hint" style="margin-top:12px">Зөрүүтэй гэж үзвэл 📞 <a href="tel:${PHONE}" style="color:var(--seal);font-weight:700">${PHONE}</a></p></div>`);
   box.querySelector("#uPay").onclick = () => payModal(o, due, "Төлбөрийн үлдэгдэл");
+  { const key = "upd_" + o.uid + "_" + got; if (due > 0 && !SEEN_UP.has(key)){ SEEN_UP.add(key); setTimeout(() => { if (ORDER && ORDER.status === "underpaid" && $("#modal").hidden) payModal(o, due, "Төлбөрийн үлдэгдэл"); }, 300); } }   // 2026-11-28: админ «дутуу» гэвэл төлбөрийн цонх шууд нээгдэнэ
   return box;
 }
 let custTimer = null;
