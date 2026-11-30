@@ -1668,6 +1668,7 @@ function analysisPrompt(n, extra){
   return `A customer of a certified translation bureau uploaded ${n} page image(s) of one document${extra.passport ? " (the LAST attached image is the customer's foreign passport, not part of the document)" : ""}.${extra.kind ? ` The customer says the document type is: ${extra.kind}.` : ""} Inspect them and reply with JSON only:
 {"docType":"<short description of the document in Mongolian>","languages":["<every language the document's content is written in, using these Mongolian names: Монгол, ${LANGS.join(", ")}>"],"bilingual":<true if the same information is given in more than one language>,"consistent":null,"differences":[],"readable":<true if all pages are legible>,"handwrittenItems":[<each piece of HANDWRITTEN translatable content, quoted briefly with where it is, e.g. "date 2024.03.05 written by pen in the issue box"; empty array if none. Never list signatures, initials, stamps, seals, printed text, typed text or decorative/script fonts>],"handwritten":<true ONLY if information that must be translated (names, numbers, dates, entries, notes) is written by hand, not printed. Signatures, initials, autographs, stamps and seals NEVER count as handwriting — a document whose only handwriting is signatures is false>,"wordsPerPage":[<for each attached page image, in order: the number of words of running text on it, counting every word including headings, table cells, stamp text and numbers — but ignoring any phone/app screen interface (status bar, file name, buttons, pop-ups) and NOT counting content already shown in an earlier image (overlapping screenshots), so repeated content is counted once>],"charsPerPage":[<for each attached page image, in order: the number of characters of translatable text on it INCLUDING spaces (letters, digits, punctuation, spaces between words), with the same exclusions and de-duplication as wordsPerPage>],"docPages":<the number of DISTINCT document pages shown in the images: if screenshots overlap or show the same page twice, count each real document page once and do not count the repeated part again; equals the number of images when nothing repeats>,"note":"<one short sentence in Mongolian for the customer about anything else worth knowing, or empty>","docKind":"<the closest of: ${DOC_KINDS.join(" | ")}>","alreadyEnglish":<true only if this is a document that is already issued in English and normally needs no translation: the e-Mongolia civil registration reference Form И-17, a driver's licence or its reference, a foreign passport, or a bilingual professional diploma>,"minor":<true if the document is mainly about a person under 18, e.g. a child's birth certificate or a pupil's school file>,"templateIndex":<index of the matching bureau template from this list, or -1: ${(TPL || []).map((t, i) => `${i}=${t.name}`).join("; ") || "none"}>,"searchTerms":["<2–3 short distinctive title phrases of this document type as they would appear in an earlier translation, in the TARGET language of a typical order (English for Mongolian documents, Mongolian for foreign documents), written the way a Mongolian translation bureau titles such documents in English, e.g. "STATE REGISTRATION CERTIFICATE LEGAL ENTITY", "REGISTRATION OF ADDITIONAL CHANGES", "CERTIFICATE OF OWNERSHIP IMMOVABLE PROPERTY", "BIRTH CERTIFICATE", "ТӨРСНИЙ ГЭРЧИЛГЭЭ">"],"names":[<only if the document is in Mongolian Cyrillic: each distinct person's full name as {"mn":"<as printed, Cyrillic>","latin":["<MNS 5217:2012 romanization, long vowels written once: яа→ya, еэ→ye, ёо→yo, юу→yu, ү→u, ө→u, х→kh, ц→ts, ч→ch, ш→sh, ж→j>","<a common variant, if any>"]${extra.passport ? ",\"passport\":\"<the spelling in the passport MRZ/Latin field if this person is the passport holder, else empty>\"" : ""}}]>}`;
 }
+const ERR_PUBLIC = "Алдаа гарлаа, та дахин оролдоно уу.";
 const SERR = {
   not_granted:"AI ашиглах зөвшөөрөл өгөөгүй байна.", rate_limited:"Хэт олон хүсэлт илгээгдлээ. Түр хүлээгээд дахин оролдоно уу.",
   images_unavailable:"Энэ харагдацад зураг илгээх боломжгүй.", image_rejected:"Зургийг хүлээн авсангүй. Өөр зураг сонгоно уу.",
@@ -2109,7 +2110,7 @@ function custStart(){
               if (nr && Array.isArray(nr.names)) an.names = nr.names.filter(x => x && x.mn);
             } catch(e){}
           }
-          if (anErr === "not_granted") say(SERR.not_granted + " Хэлээ гараар сонгоно уу.", true);
+          if (anErr === "not_granted" && OWNER && !CUSTVIEW) say(SERR.not_granted + " Хэлээ гараар сонгоно уу.", true);
         } catch(e){ an = null; anErr = (e && (e.code || e.message)) || "error"; }
       }
             const wc = s => (String(s).match(/[\p{L}\p{N}][\p{L}\p{N}'’.\-\/]*/gu) || []).length;
@@ -2536,6 +2537,7 @@ function custWaiting(o){
   const box = h(`<div class="card"><h2><b>4</b>Орчуулга хийгдэж байна</h2>
     <div class="note ok"><p>Таны ${money(paidSum(o))} төлбөр орсныг баталгаажууллаа.</p></div>
     ${drafting.has(o.uid) ? `<div class="note info"><p><b>Орчуулж байна. Та түр хүлээнэ үү... (~${left} минут)</b></p>${stageLine}<p>${o.email ? `Цонхоо хааж болно. Орчуулгын ноорог бэлэн болмогц ${esc(o.email)} хаяг руу илгээнэ.` : "Цонхоо хаах бол доор имэйлээ үлдээгээрэй."}</p></div>`
+      : o.draftError ? `<div class="note warn"><p><b>${ERR_PUBLIC}</b> Яаралтай бол 📞 <a href="tel:${PHONE}" style="color:inherit;font-weight:700">${PHONE}</a></p></div><button class="btn primary wide" id="wRetry" style="margin-bottom:10px">Дахин оролдох</button>`
       : stale ? `<div class="note warn"><p><b>Орчуулга удааширч байна.</b> «Орчуулга эхлүүлэх» товчийг дарна уу. Яаралтай бол 📞 <a href="tel:${PHONE}" style="color:inherit;font-weight:700">${PHONE}</a></p></div><button class="btn primary wide" id="wRetry" style="margin-bottom:10px">Орчуулга эхлүүлэх</button>`
       : `<div class="note info"><p><b>Орчуулж байна. Та түр хүлээнэ үү... (~${left} минут)</b></p>${stageLine}${done ? `<p>${done}/${total} хуудас бэлэн боллоо.</p>` : ""}</div>`}
     <div id="wMail"></div>
@@ -3346,7 +3348,7 @@ async function autoDraft(o){
   } catch(e){
     console.error(e);
     const msg = { timeout:"AI 5 минутын дотор хариу өгсөнгүй.", nosample:"AI энэ харагдацад ажиллахгүй байна.", nopages:"Эх материал олдсонгүй.", empty:"AI хоосон хариу өгсөн." }[e && e.code] || SERR[e && e.code] || "AI орчуулж чадсангүй.";
-    toast(`${o.num}: ${msg}`);
+    toast(OWNER && !CUSTVIEW ? `${o.num}: ${msg}` : ERR_PUBLIC);   // 2026-11-30: харилцагчид алдааны дэлгэрэнгүйг харуулахгүй
     try { await orderUpd(o.uid, { draftError:{ msg, at:Date.now() } }); } catch(x){}
   }
   finally { drafting.delete(o.uid); renderOrders(); if (o.uid === UID && (!OWNER || CUSTVIEW)) renderCust(); }
@@ -3935,7 +3937,7 @@ const unlockBtn = b => { if (!b) return; b.classList.remove("busy"); if (b.datas
     var SH = '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg></span>';
     var AD = '<span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg></span>';
     var body = mode === "ios" ? (IOS26
-        ? '<ol><li>Доод мөрийн <b>баруун</b> талын <span class="ic">•••</span> товчийг дарна</li><li>' + SH + ' <b>Share</b> (Хуваалцах) дарна</li><li>' + AD + ' <b>«Add to Home Screen»</b> сонгоно<br><small>Харагдахгүй бол «View More» дарж доош гүйлгэнэ</small></li><li>Баруун дээд буланд <b>«Add»</b> дарна</li></ol>'
+        ? '<ol><li>Доор хаягийн мөрийн <b>зүүн</b> талын <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h12M4 17h8"/></svg></span> товчийг дарна<br><small>Хаягийн мөр дээд талд байвал дээд талд нь</small></li><li>' + SH + ' <b>Share</b> (Хуваалцах) дарна</li><li>' + AD + ' <b>«Add to Home Screen»</b> сонгоно<br><small>Харагдахгүй бол «View More» дарж доош гүйлгэнэ</small></li><li>Баруун дээд буланд <b>«Add»</b> дарна</li></ol>'
         : '<ol><li>Доод мөрийн <b>дунд</b> байрлах ' + SH + ' (Share) товчийг дарна</li><li>Доош гүйлгээд ' + AD + ' <b>«Add to Home Screen»</b> сонгоно</li><li>Баруун дээд буланд <b>«Add»</b> дарна</li></ol>')
         + '<div class="r"><button class="n">Ойлголоо</button></div>'
       : mode === "iosOther" ? '<div class="ios">iPhone дээр суулгахын тулд энэ хуудсыг <b>Safari</b>-аар нээнэ үү (⋯ → «Open in Safari»).</div><div class="r"><button class="n">Хаах</button></div>'
@@ -3943,7 +3945,7 @@ const unlockBtn = b => { if (!b) return; b.classList.remove("busy"); if (b.datas
       : '<div class="r"><button class="y">Тийм</button><button class="n">Үгүй</button></div>';
     d.innerHTML = '<img src="icon-192.png" alt=""><div style="flex:1"><b>UT орчуулга аппыг суулгах уу?</b><div>Утасны нүүр дэлгэцээс шууд нээгдэнэ, захиалгаа хялбар хянана.</div>' + body + '</div>';
     document.body.appendChild(d);
-    if (mode === "ios"){ var a = document.createElement("div"); a.id = "utArrow"; a.style.left = IOS26 ? "86%" : "50%";
+    if (mode === "ios"){ var a = document.createElement("div"); a.id = "utArrow"; a.style.left = IOS26 ? "28%" : "50%";
       a.innerHTML = '<svg viewBox="0 0 24 24" fill="#0a84ff"><path d="M12 22l-8-9h5V2h6v11h5z"/></svg>'; document.body.appendChild(a);
       d.style.bottom = "calc(56px + env(safe-area-inset-bottom))"; }
     var y = d.querySelector(".y"), n = d.querySelector(".n");
